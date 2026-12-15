@@ -31,7 +31,7 @@ a stopped Tailscale backend when Serve is configured), then run
 alone does not prove that the Gateway is serving. Reinstallation is not a remedy
 for an unresolved startup dependency or unknown process ownership.
 
-`--safe` asks the running Gateway to preflight active work and schedule one coalesced restart after that work drains. The wait is bounded to 5 minutes; when the budget expires the restart is forced. `--safe` cannot combine with `--force` or `--wait`.
+`--safe` asks the running Gateway to preflight active work and schedule one coalesced restart after that work drains. The Gateway checks again after blocking new admissions. If work started in the meantime, it reopens admission and retries when idle. A long-running job can defer the restart indefinitely. Older Gateways may still force a restart after five minutes. `--safe` cannot combine with `--force` or `--wait`.
 
 `--skip-deferral` bypasses only the safe-restart active-work deferral gate. It can move the Gateway into shutdown even while active-work blockers are reported, but the close-stage pending-reply drain still applies before the process exits. It requires `--safe` — use it when a deferral is stuck on a runaway task and reply delivery can still be allowed to settle.
 
@@ -90,7 +90,7 @@ Stop OpenClaw processes, then restore that file from a verified backup, as
 Foreground/manual Gateways, in-process restarts selected by `OPENCLAW_NO_RESPAWN=1`, and other supervisors retain exit status `1` when
 cleanup cannot finish before the shutdown deadline.
 
-`--force` begins restart immediately and closes new admissions. The current CLI supplies the normal drain budget, capped by the native service shutdown deadline. Only work remaining at that deadline is canceled before cleanup. A safe restart whose deferral budget has already expired does not get a second drain budget. Plain `restart` normally uses the service-manager restart path.
+`--force` begins restart immediately and closes new admissions. The current CLI supplies the normal drain budget, capped by the native service shutdown deadline. Only work remaining at that deadline is canceled before cleanup. Plain `restart` normally uses the service-manager restart path.
 
 Forced requests from older callers that supply no drain budget get at most
 45 seconds to drain. Their 60-second replacement window reserves 10 seconds for

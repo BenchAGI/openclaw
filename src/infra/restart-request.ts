@@ -103,6 +103,7 @@ export class GatewayRestartRequest {
 /** One scheduled cycle retains all accepted requests but only one session's acknowledgement. */
 export class PendingGatewayRestart {
   readonly #requests: GatewayRestartRequest[] = [];
+  safeWorkCheck?: () => number;
   emitHooks: GatewayRestartRequest | undefined;
   sessionKey: string | undefined;
 

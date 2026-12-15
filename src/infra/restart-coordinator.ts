@@ -90,7 +90,9 @@ export function scheduleSafeGatewayRestart(
   const restart = scheduleGatewayRestart({
     delayMs: opts.delayMs ?? 0,
     reason: opts.reason ?? "gateway.restart.safe",
-    ...(skipDeferral ? { preservePendingEmitHooksOnDeferralBypass: true, skipDeferral: true } : {}),
+    ...(skipDeferral
+      ? { preservePendingEmitHooksOnDeferralBypass: true, skipDeferral: true }
+      : { safeWorkCheck: () => createSafeGatewayRestartPreflight(opts.inspect).counts.totalActive }),
   });
   const status = restart.coalesced
     ? "coalesced"

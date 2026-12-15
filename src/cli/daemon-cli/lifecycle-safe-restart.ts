@@ -100,8 +100,7 @@ export async function runSafeGatewayRestart(
     result.status === "coalesced"
       ? "safe restart request joined an existing pending gateway restart"
       : result.status === "deferred"
-        ? "safe restart requested; gateway will restart after active work drains " +
-          "(bounded wait; may force after the timeout expires)"
+        ? "safe restart requested; gateway will restart after active work drains"
         : skipDeferral
           ? "safe restart requested; gateway bypassing active-work deferral; " +
             "shutdown may still wait for pending replies to drain"

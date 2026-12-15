@@ -162,6 +162,7 @@ describe("safe gateway restart coordinator", () => {
     expect(scheduleGatewayRestart).toHaveBeenCalledWith({
       delayMs: 0,
       reason: "test.safe",
+      safeWorkCheck: expect.any(Function),
     });
   });
 

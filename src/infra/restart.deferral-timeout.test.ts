@@ -308,6 +308,46 @@ describe("deferGatewayRestartUntilIdle timeout", () => {
       }
     },
   );
+  it("keeps a safe restart behind work admitted after the idle probe, even past timeout", async () => {
+    let busy = true;
+    const probes: boolean[] = [];
+    scheduleGatewayRestart({
+      delayMs: 0,
+      reason: "gateway.restart.safe",
+      safeWorkCheck: () => {
+        probes.push(isGatewayWorkAdmissionClosed());
+        // The first sample was idle. The job arrived just before admission closed.
+        return probes.length === 1 ? 0 : Number(busy);
+      },
+    });
+    await vi.advanceTimersByTimeAsync(301_000);
+    expect(probes.slice(0, 2)).toEqual([false, true]);
+    expect(restartSignalHandler).not.toHaveBeenCalled();
+    expect(isGatewayWorkAdmissionClosed()).toBe(false);
+
+    busy = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(restartSignalHandler).toHaveBeenCalledOnce();
+    expect(isGatewayWorkAdmissionClosed()).toBe(true);
+  });
+
+  it.each([0, 300_000])("checks a safe request joining preparation at %i ms", async (delay) => {
+    const release = createDeferred();
+    let busy = true;
+    setPreRestartDeferralCheck(() => delay ? Number(busy) : 0);
+    scheduleGatewayRestart({ delayMs: 0, emitHooks: { beforeEmit: () => release.promise } });
+    await vi.advanceTimersByTimeAsync(delay);
+    expect(isGatewayWorkAdmissionClosed()).toBe(true);
+    scheduleGatewayRestart({ delayMs: 0, safeWorkCheck: () => Number(busy) });
+    release.resolve();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(restartSignalHandler).not.toHaveBeenCalled();
+    expect(isGatewayWorkAdmissionClosed()).toBe(false);
+    busy = false;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(restartSignalHandler).toHaveBeenCalledOnce();
+  });
+
   it("defers a scheduled restart after probe failure until its configured budget expires", async () => {
     const emit = vi.spyOn(process, "emit");
     setPreRestartDeferralCheck(() => {

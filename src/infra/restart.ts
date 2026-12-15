@@ -115,8 +115,7 @@ function armPendingRestartTimer(requestedDueAt: number, nowMs: number): void {
       pendingRestartReason = undefined;
       pendingRestartSkipDeferral = false;
       pendingRestartPreparing = true;
-      const pendingCheck = preRestartCheck;
-      if (scheduledSkipDeferral || !pendingCheck) {
+      if (scheduledSkipDeferral) {
         void emitPreparedGatewayRestart(undefined, scheduledReason, undefined, {
           scheduledRequest: request,
         });
@@ -125,7 +124,12 @@ function armPendingRestartTimer(requestedDueAt: number, nowMs: number): void {
       const deferralTimeoutMs = resolveGatewayRestartDeferralTimeoutMs();
       deferGatewayRestartUntilIdle(
         {
-          getPendingCount: pendingCheck,
+          getPendingCount: () => {
+            // Even before the global probe is installed, a safe request can
+            // join this timer while its preparation hooks are awaiting I/O.
+            const pending = preRestartCheck?.() ?? 0;
+            return pending === 0 ? (request?.safeWorkCheck?.() ?? 0) : pending;
+          },
           maxWaitMs: deferralTimeoutMs,
           reason: scheduledReason,
           timeoutIntent: { force: true, ...(scheduledReason ? { reason: scheduledReason } : {}) },
@@ -607,6 +611,7 @@ async function emitPreparedGatewayRestart(
         };
         setFenceRollback?.(rollbackFence);
         try {
+          const sampledCheck = scheduledRequest?.safeWorkCheck;
           const isIdle = finalIdleCheck
             ? finalIdleCheck() && getActiveGatewayRootWorkCount({ excludeCurrent: true }) === 0
             : true;
@@ -618,7 +623,13 @@ async function emitPreparedGatewayRestart(
             reasonOverride,
             intent,
             transientGeneration,
-            () => fenceActive && !signal?.aborted,
+            // A safe caller may join during preparation. Retry under the
+            // fence if its check was absent or skipped by a timeout.
+            () =>
+              fenceActive &&
+              !signal?.aborted &&
+              !(intent?.force && scheduledRequest?.safeWorkCheck) &&
+              (!finalIdleCheck || sampledCheck === scheduledRequest?.safeWorkCheck),
             scheduledRequest,
           );
           if (
@@ -786,7 +797,13 @@ export function deferGatewayRestartUntilIdle(
       if (activeAttempt && now - activeAttempt.startedAt >= maxWaitMs) {
         cancelAttempt();
       }
-      attemptEmission(true);
+      // A safe request can join an existing timer. A timeout must not bypass
+      // its final idle check under the admission fence, even after coalescing.
+      if (!scheduledRequest?.safeWorkCheck) {
+        attemptEmission(true);
+      } else if (current !== undefined && current <= 0) {
+        attemptEmission(false);
+      }
       return;
     }
     if (current !== undefined && current <= 0) {
@@ -826,6 +843,7 @@ export function scheduleGatewayRestart(opts?: {
   audit?: RestartAuditInfo;
   emitHooks?: RestartEmitHooks;
   preservePendingEmitHooksOnDeferralBypass?: boolean;
+  safeWorkCheck?: () => number;
   sessionKey?: string;
   skipDeferral?: boolean;
   successorOwner?: GatewayRestartIntent["successorOwner"];
@@ -885,6 +903,7 @@ export function scheduleGatewayRestart(opts?: {
   }
 
   const requestOwner = (pendingRestartRequest ??= new PendingGatewayRestart());
+  requestOwner.safeWorkCheck ??= opts?.safeWorkCheck;
   const requester = requestOwner.admit(opts?.emitHooks);
   let nextPendingEmitHooks = opts?.emitHooks ? requester : undefined;
 
