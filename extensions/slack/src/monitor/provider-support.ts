@@ -401,9 +401,8 @@ function createSlackSocketDisconnectWaiter(app: unknown, abortSignal?: AbortSign
   const relayAbort = () => waiterAbortController.abort();
   let latest: SlackSocketDisconnect | undefined;
   abortSignal?.addEventListener("abort", relayAbort, { once: true });
-  const promise = waitForSlackSocketDisconnect(app, waiterAbortController.signal).then((value) => {
+  const promise = waitForSlackSocketDisconnect(app, waiterAbortController.signal, (value) => {
     latest = value;
-    return value;
   });
   return {
     promise,
@@ -421,6 +420,7 @@ function createSlackSocketDisconnectWaiter(app: unknown, abortSignal?: AbortSign
 export async function startSlackSocketAndWaitForDisconnect(params: {
   app: { start: () => unknown };
   abortSignal?: AbortSignal;
+  prepare?: () => Promise<unknown>;
   onStarted?: () => void | Promise<void>;
 }) {
   const disconnectWaiter = createSlackSocketDisconnectWaiter(params.app, params.abortSignal);
@@ -430,7 +430,17 @@ export async function startSlackSocketAndWaitForDisconnect(params: {
       disconnectWaiter.cancel();
       return null;
     }
-    await params.onStarted?.();
+    // An early disconnect must not publish ready or reset the retry backoff.
+    if (params.prepare && !disconnectWaiter.getLatest()) {
+      await params.prepare();
+    }
+    if (params.abortSignal?.aborted) {
+      disconnectWaiter.cancel();
+      return null;
+    }
+    if (!disconnectWaiter.getLatest()) {
+      await params.onStarted?.();
+    }
     const disconnect = await disconnectWaiter.promise;
     disconnectWaiter.complete();
     return disconnect;

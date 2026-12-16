@@ -148,7 +148,9 @@ export function startGatewayMaintenanceTimers(params: {
       admission.rollback();
       throw error;
     }
-    if (!snapshot.idle) {
+    // A channel restart leaves the gateway and its background processes alive.
+    // Still defer for every other owner, including queued turns and reply delivery.
+    if (snapshot.counts.totalActive !== snapshot.counts.backgroundExecSessions) {
       admission.rollback();
       return { status: "retry", reason: "active-work" };
     }

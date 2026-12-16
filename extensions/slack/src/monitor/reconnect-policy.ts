@@ -113,13 +113,13 @@ export function registerSlackSocketModeConnectionDiagnostics(params: {
   };
 }
 
+type SlackSocketDisconnect = { event: SlackSocketDisconnectEvent; error?: unknown };
+
 export function waitForSlackSocketDisconnect(
   app: unknown,
   abortSignal?: AbortSignal,
-): Promise<{
-  event: SlackSocketDisconnectEvent;
-  error?: unknown;
-}> {
+  onDisconnect?: (value: SlackSocketDisconnect) => void,
+): Promise<SlackSocketDisconnect> {
   return new Promise((resolve) => {
     const emitter = getSocketEmitter(app);
     if (!emitter) {
@@ -140,8 +140,10 @@ export function waitForSlackSocketDisconnect(
       abortSignal?.removeEventListener("abort", abortListener);
     };
 
-    const resolveOnce = (value: { event: SlackSocketDisconnectEvent; error?: unknown }) => {
+    const resolveOnce = (value: SlackSocketDisconnect) => {
       cleanup();
+      // Record the event before a queued startup continuation can publish ready.
+      onDisconnect?.(value);
       resolve(value);
     };
 
