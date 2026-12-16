@@ -231,7 +231,7 @@ describe("slack socket reconnect helpers", () => {
     await expect(waiter).resolves.toEqual({ event: "disconnect" });
   });
 
-  it("installs the disconnect waiter before socket start completes", async () => {
+  it("does not announce a socket that disconnected before start completed", async () => {
     const client = new FakeEmitter();
     const app = {
       receiver: { client },
@@ -249,6 +249,20 @@ describe("slack socket reconnect helpers", () => {
     ).resolves.toEqual({ event: "disconnect" });
 
     expect(app.start).toHaveBeenCalledTimes(1);
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(client.listenerCount("disconnected")).toBe(0);
+  });
+
+  it("announces a live socket before waiting for its later disconnect", async () => {
+    const client = new FakeEmitter();
+    const app = { receiver: { client }, start: vi.fn().mockResolvedValue(undefined) };
+    const onStarted = vi.fn(() => {
+      client.emit("disconnected");
+    });
+
+    await expect(startSlackSocketAndWaitForDisconnect({ app, onStarted })).resolves.toEqual({
+      event: "disconnect",
+    });
     expect(onStarted).toHaveBeenCalledTimes(1);
   });
 

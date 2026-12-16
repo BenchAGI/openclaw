@@ -430,7 +430,10 @@ export async function startSlackSocketAndWaitForDisconnect(params: {
       disconnectWaiter.cancel();
       return null;
     }
-    await params.onStarted?.();
+    // An early disconnect must not publish ready or reset the retry backoff.
+    if (!disconnectWaiter.getLatest()) {
+      await params.onStarted?.();
+    }
     const disconnect = await disconnectWaiter.promise;
     disconnectWaiter.complete();
     return disconnect;
