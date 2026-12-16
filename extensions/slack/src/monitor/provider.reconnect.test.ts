@@ -253,6 +253,39 @@ describe("slack socket reconnect helpers", () => {
     expect(client.listenerCount("disconnected")).toBe(0);
   });
 
+  it("does not announce a socket that disconnects during identity recovery", async () => {
+    const client = new FakeEmitter();
+    const app = { receiver: { client }, start: vi.fn().mockResolvedValue(undefined) };
+    const onStarted = vi.fn();
+    const prepare = vi.fn(async () => {
+      await Promise.resolve();
+      client.emit("disconnected");
+    });
+
+    const run = startSlackSocketAndWaitForDisconnect({ app, prepare, onStarted });
+    await expect(run).resolves.toEqual({ event: "disconnect" });
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(client.listenerCount("disconnected")).toBe(0);
+  });
+
+  it("does not announce a socket stopped during identity recovery", async () => {
+    const client = new FakeEmitter();
+    const app = { receiver: { client }, start: vi.fn().mockResolvedValue(undefined) };
+    const controller = new AbortController();
+    const onStarted = vi.fn();
+    await expect(
+      startSlackSocketAndWaitForDisconnect({
+        app,
+        abortSignal: controller.signal,
+        prepare: async () => controller.abort(),
+        onStarted,
+      }),
+    ).resolves.toBeNull();
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(client.listenerCount("disconnected")).toBe(0);
+  });
+
   it("announces a live socket before waiting for its later disconnect", async () => {
     const client = new FakeEmitter();
     const app = { receiver: { client }, start: vi.fn().mockResolvedValue(undefined) };

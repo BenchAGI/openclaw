@@ -981,9 +981,9 @@ export async function monitorSlackProvider(opts: MonitorSlackOpts = {}) {
           const disconnect = await startSlackSocketAndWaitForDisconnect({
             app,
             abortSignal: opts.abortSignal,
-            onStarted: async () => {
+            prepare: recoverSlackIdentity,
+            onStarted: () => {
               reconnectAttempts = 0;
-              await recoverSlackIdentity();
               publishSlackConnectedStatus(opts.setStatus, ctx.identityHealth);
               if (!hasLoggedSocketConnected) {
                 hasLoggedSocketConnected = true;
