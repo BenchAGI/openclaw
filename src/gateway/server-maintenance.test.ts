@@ -188,11 +188,12 @@ describe("startGatewayMaintenanceTimers", () => {
     });
   });
 
-  it("defers a thaw restart behind active work and retries a failed idle pass", async () => {
+  it("defers thaw behind chat work but retries while an unrelated background process runs", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-22T00:00:00Z"));
     resetGatewayWorkAdmission();
     let activeChatRuns = 1;
+    let pendingReplies = 0;
     let restartSucceeds = false;
     const restartRunningChannels = vi.fn(
       async (_mode: "new-thaw" | "deferred-retry", shouldContinue?: () => boolean) => {
@@ -208,6 +209,8 @@ describe("startGatewayMaintenanceTimers", () => {
       restartRunningChannels,
       activeWorkInspectors: {
         getChatRuns: () => activeChatRuns,
+        getBackgroundExecSessions: () => 1,
+        getPendingReplies: () => pendingReplies,
       },
     });
 
@@ -220,6 +223,12 @@ describe("startGatewayMaintenanceTimers", () => {
       expect(isGatewayWorkAdmissionClosed()).toBe(false);
 
       activeChatRuns = 0;
+      pendingReplies = 1;
+      await vi.advanceTimersByTimeAsync(TICK_INTERVAL_MS);
+      expect(restartRunningChannels).not.toHaveBeenCalled();
+      expect(isGatewayWorkAdmissionClosed()).toBe(false);
+
+      pendingReplies = 0;
       await vi.advanceTimersByTimeAsync(TICK_INTERVAL_MS);
       expect(restartRunningChannels).toHaveBeenCalledOnce();
       expect(isGatewayWorkAdmissionClosed()).toBe(false);
@@ -234,6 +243,8 @@ describe("startGatewayMaintenanceTimers", () => {
       expect(isGatewayWorkAdmissionClosed()).toBe(false);
 
       expect(phases).toEqual([
+        "preparing",
+        "accepting",
         "preparing",
         "accepting",
         "preparing",
