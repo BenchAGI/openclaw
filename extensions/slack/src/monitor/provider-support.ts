@@ -401,9 +401,8 @@ function createSlackSocketDisconnectWaiter(app: unknown, abortSignal?: AbortSign
   const relayAbort = () => waiterAbortController.abort();
   let latest: SlackSocketDisconnect | undefined;
   abortSignal?.addEventListener("abort", relayAbort, { once: true });
-  const promise = waitForSlackSocketDisconnect(app, waiterAbortController.signal).then((value) => {
+  const promise = waitForSlackSocketDisconnect(app, waiterAbortController.signal, (value) => {
     latest = value;
-    return value;
   });
   return {
     promise,

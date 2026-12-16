@@ -269,6 +269,23 @@ describe("slack socket reconnect helpers", () => {
     expect(client.listenerCount("disconnected")).toBe(0);
   });
 
+  it("does not announce a socket lost in the same turn that identity recovery finishes", async () => {
+    const client = new FakeEmitter();
+    const app = { receiver: { client }, start: vi.fn().mockResolvedValue(undefined) };
+    const onStarted = vi.fn();
+    const prepare = () =>
+      new Promise<void>((resolve) => {
+        queueMicrotask(() => {
+          resolve();
+          client.emit("disconnected");
+        });
+      });
+
+    const run = startSlackSocketAndWaitForDisconnect({ app, prepare, onStarted });
+    await expect(run).resolves.toEqual({ event: "disconnect" });
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+
   it("does not announce a socket stopped during identity recovery", async () => {
     const client = new FakeEmitter();
     const app = { receiver: { client }, start: vi.fn().mockResolvedValue(undefined) };
