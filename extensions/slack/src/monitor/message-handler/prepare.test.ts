@@ -1819,6 +1819,49 @@ describe("slack prepareSlackMessage inbound contract", () => {
     });
   });
 
+  // Slack group DMs count as groups for group-all, but the default group-mentions
+  // scope covers rooms only, even when the bot is explicitly tagged.
+  it.each([
+    [undefined, 0],
+    ["group-mentions", 0],
+    ["group-all", 1],
+    ["off", 0],
+  ] as const)(
+    "handles a group DM image mention with ack scope %s",
+    async (ackReactionScope, count) => {
+      const add = vi.fn().mockResolvedValue({ ok: true });
+      const ctx = createInboundSlackCtx({
+        cfg: {
+          messages: { ackReaction: "eyes", ackReactionScope },
+          channels: { slack: { enabled: true, groupPolicy: "open" } },
+        },
+        appClient: { reactions: { add } } as unknown as App["client"],
+      });
+      ctx.resolveUserName = async () => ({ name: "a teammate" });
+      ctx.resolveChannelName = async () => ({ name: "group-dm", type: "mpim" });
+
+      const prepared = await prepareMessageWith(
+        ctx,
+        defaultAccount,
+        createSlackMessage({
+          channel: "G123",
+          channel_type: "mpim",
+          text: "<@B1> check this image",
+          files: [{ id: "F1", name: "photo.png", mimetype: "image/png" }],
+        }),
+      );
+
+      assertPrepared(prepared);
+      expect(prepared.ctxPayload.WasMentioned).toBe(true);
+      expect(prepared.ctxPayload.RawBody).toContain("photo.png");
+      await prepared.ackReactionPromise;
+      expect(add).toHaveBeenCalledTimes(count);
+      if (count) {
+        expect(add).toHaveBeenCalledWith({ channel: "G123", timestamp: "1.000", name: "eyes" });
+      }
+    },
+  );
+
   it("keeps unmentioned room events quiet when ack scope does not force all messages", async () => {
     const slackCtx = createInboundSlackCtx({
       cfg: {
